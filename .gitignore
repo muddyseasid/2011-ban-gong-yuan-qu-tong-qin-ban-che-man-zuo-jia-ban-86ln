@@ -31,3 +31,6 @@ venv/
 target/
 *.o
 *.obj
+
+# 本地依赖目录（无 pip 环境引导安装）
+.pydeps/

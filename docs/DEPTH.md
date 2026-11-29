@@ -10,6 +10,8 @@
 | M4 | 时间留出与误差估计 | M3 | `src/lift_off/departure_replay/service.py` | `tests/test_review.py` |
 | M5 | 业务约束及资源安排 | M3 | `src/lift_off/spare_departures/service.py` | `tests/test_planning.py` |
 | M6 | 发布台账及版本回读 | M1 | `src/lift_off/dispatch_ledger/service.py` | `tests/test_ledger.py` |
+| M7 | 同线路近班联合偏低风险 | M3,M4 | `src/lift_off/joint_risk/service.py` | `tests/test_joint_risk.py` |
+| M8 | 座位级借座台账与班距派车 | M5,M7 | `src/lift_off/seat_ledger/service.py`、`src/lift_off/spare_departures/allocation.py` | `tests/test_seat_loans.py`、`tests/test_domain.py` |
 
 ## 深度登记
 
@@ -23,3 +25,8 @@
 | TRAP-54 | 重算读取旧特征快照 | 更改观测数值后特征向量重新投影 | `src/lift_off/crowd_features/service.py` | `tests/test_features.py::test_changed_readings_are_reflected` |
 | TRAP-24 | 资源超账 | 零额度不产生安排量 | `src/lift_off/spare_departures/service.py` | `tests/test_planning.py::test_zero_capacity_cannot_allocate` |
 | TRAP-26 | 重试重复签发 | 重复签发返回原凭证 | `src/lift_off/dispatch_ledger/service.py` | `tests/test_ledger.py::test_duplicate_issue_keeps_first_receipt` |
+| TRAP-60 | 一座两借 | 座位出库后唯一，第二班借不到同一座位 | `src/lift_off/seat_ledger/service.py` | `tests/test_seat_loans.py::test_same_seat_is_never_lent_twice` |
+| TRAP-61 | 联合证据不足仍放宽借座 | 配对少于八对关闭借座闸门并给出降级原因 | `src/lift_off/joint_risk/service.py` | `tests/test_joint_risk.py::test_few_pairs_blocks_loans_conservatively` |
+| TRAP-62 | 接车班被挤爆 | 出借班先自留预测需求与风险准备，剩余才进可借池 | `src/lift_off/seat_ledger/service.py` | `tests/test_seat_loans.py::test_lender_keeps_own_predicted_seats` |
+| TRAP-63 | 单辆备用车误投可分流班次 | 长班距长队优先派车 | `src/lift_off/spare_departures/allocation.py` | `tests/test_seat_loans.py::test_single_spare_bus_prefers_long_headway_queue` |
+| TRAP-64 | 零派车计划被拒签 | 全靠借座兑现也可签发，凭证含座位去向 | `src/lift_off/dispatch_ledger/service.py` | `tests/test_seat_loans.py::test_loan_only_plan_can_be_issued` |

@@ -65,8 +65,11 @@ function tickets() {
     const button = element('button', undefined, 'ticket');
     button.dataset.ticket = row.ticket;
     button.setAttribute('aria-current', String(selected === row.ticket));
+    const loanLine = row.borrowed_seats?.length ? `借入 ${row.borrowed_seats.length} 座` :
+      (row.lent_seats?.length ? `借出 ${row.lent_seats.length} 座` : '');
     button.append(element('b', row.ticket), element('strong', row.status),
       element('small', `${row.zone} · ${row.reason} · ${display(row.prediction)} ${current.plan.unit}`));
+    if (loanLine) button.append(element('small', loanLine));
     button.addEventListener('click', () => readTicket(row, button));
     item.append(button);
     root.append(item);
@@ -86,6 +89,14 @@ async function readTicket(row, button) {
     for (const [name, measurement] of Object.entries(record.measurements)) table.append(element('dt', name), element('dd', display(measurement)));
     place.replaceChildren(element('h3', record.id), element('p', `${row.reason} · 安排 ${row.units}`), table,
       element('p', `修订 ${record.revision} · ${record.group}`));
+    if (row.borrowed_seats?.length) {
+      const seats = row.borrowed_seats.map((loan) => `${loan.seat}（来自 ${loan.lender}）`).join('，');
+      place.append(element('p', `借座去向 · ${seats}`));
+    }
+    if (row.lent_seats?.length) {
+      const seats = row.lent_seats.map((loan) => `${loan.seat} → ${loan.borrower}`).join('，');
+      place.append(element('p', `借出座位 · ${seats}`));
+    }
     if (record.sensitivity?.length) {
       const hot = record.sensitivity[0];
       place.append(element('p', `最敏感读数 · ${hot.feature} · 变动 ${display(hot.spread)} ${current.plan.unit}`));
@@ -109,12 +120,16 @@ async function preview(useDefaults = false) {
     byId('capacity').value = plan.capacity;
     byId('limit').value = plan.limit;
     byId('head').textContent = new Date(plan.cutoff).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12:false });
-    byId('summary').textContent = `已安排 ${plan.resource_use} / ${plan.capacity} · ${plan.quarantined} 条证据已隔离`;
+    byId('summary').textContent = `已安排 ${plan.resource_use} / ${plan.capacity} · 借座 ${plan.loaned_seats ?? 0} 座 · ${plan.quarantined} 条证据已隔离`;
+    const risk = plan.joint_risk;
+    byId('joint-risk').textContent = risk.available ?
+      `同线路近班同时偏低概率 ${(risk.joint_probability * 100).toFixed(1)}% · 联合 Brier ${display(risk.joint_brier)} · 借座开放` :
+      `借座关闭：${risk.reason}`;
     const quality = plan.audit.detection ? ['异常命中率', plan.audit.detection.precision] : ['留出误差', plan.audit.loss];
     metrics(byId('audit'), [['训练', plan.audit.training], ['验证', plan.audit.audit], quality]);
     byId('status').textContent = active ? `当前已签发 ${active.slice(0, 10)}` : '尚无签发记录';
     byId('export').href = '/api/export?' + new URLSearchParams(conditions());
-    byId('publish').disabled = !plan.allocated;
+    byId('publish').disabled = !(plan.allocated || plan.loaned_seats);
     if (selected) {
       selected = undefined;
       byId('ticket-detail').replaceChildren(element('p', '计划已更新，重新选择单据查看依据。'));
@@ -145,7 +160,7 @@ byId('issue').addEventListener('submit', async (event) => {
   } catch (error) {byId('status').textContent = error.message;}
   finally {
     if (current?.fingerprint === expected && byId('status').textContent !== '参数已改动，请先重算') {
-      byId('publish').disabled = !current.plan.allocated;
+      byId('publish').disabled = !(current.plan.allocated || current.plan.loaned_seats);
     }
   }
 });

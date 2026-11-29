@@ -51,10 +51,13 @@ class Register:
             raise WriteConflict('预览依据已改动，请重新预览')
         if not isinstance(operator, str) or not operator.strip() or len(operator.strip()) > 40:
             raise ValueError('签发人须为 1–40 个字符')
-        if not any(row['units'] for row in plan['rows']):
+        if not any(row['units'] for row in plan['rows']) and not plan.get('loaned_seats'):
             raise WriteConflict('没有可签发的作业')
         evidence = {'model': plan['algorithm'], 'cutoff': plan['cutoff'], 'audit': plan['audit'],
-                    'source_hash': plan['source_hash'], 'resources': plan['allocated']}
+                    'source_hash': plan['source_hash'], 'resources': plan['allocated'],
+                    'loaned_seats': plan.get('loaned_seats', 0),
+                    'joint_risk': plan.get('joint_risk'),
+                    'seat_loans': [loan for row in plan['rows'] for loan in row.get('borrowed_seats', ())]}
         with self.transaction(write=True) as db:
             prior = self.load(db.execute('SELECT * FROM receipts WHERE fingerprint=?', (actual,)).fetchone())
             if prior:

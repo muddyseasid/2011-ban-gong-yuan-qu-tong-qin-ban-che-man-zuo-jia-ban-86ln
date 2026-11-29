@@ -8,6 +8,7 @@ from .ridership_forest.service import fit, predict
 from .ridership_forest.explain import local_probe, training_identity
 from .spare_departures.compare import compare
 from .departure_replay.service import assess, error_allowance, split_samples
+from .joint_risk.service import assess_joint_risk, loan_allowed
 from .spare_departures.service import assemble
 
 
@@ -20,8 +21,20 @@ class Workbench:
         self.model = fit(self.split.train)
         self.audit = assess(self.model, self.split)
         self.audit['training_identity'] = training_identity(self.split.train)
+        # 同线路近班联合偏低风险：只用截点前确认的留出样本，晚到样本不进重算。
+        self.joint_risk = assess_joint_risk(self.model, self.split.audit)
+        self.audit['joint_risk'] = self._joint_risk_report()
         self.slack = error_allowance(self.model, self.split)
         self.source_hash = signature(payload)
+
+    def _joint_risk_report(self):
+        risk = self.joint_risk
+        return {'available': risk.available, 'reason': risk.reason,
+                'audit_size': risk.audit_size, 'pair_count': risk.pair_count,
+                'joint_probability': risk.joint_probability,
+                'joint_brier': risk.joint_brier, 'marginal': risk.marginal,
+                'reserves': risk.reserves, 'window': risk.window,
+                'loan_allowed': loan_allowed(risk), 'basis': risk.basis}
 
     @classmethod
     def fixture(cls):
@@ -36,12 +49,17 @@ class Workbench:
             raise ValueError('业务阈值须为有限非负数')
         if SPEC['kind'] == 'probability' and limit > 1:
             raise ValueError('概率阈值不得大于 1')
-        result = assemble(self.split.pending, self.model, capacity, float(limit), self.slack)
+        result = assemble(self.split.pending, self.model, capacity, float(limit), self.slack,
+                          risk=self.joint_risk, bus_capacity=SPEC['bus_seats'])
         units = sum(row['units'] for row in result)
+        loans = sum(len(row['borrowed_seats']) for row in result)
         overhead = 2 * len({row['group'] for row in result if row['units']}) if SPEC['code'] == '2013' else 0
         plan = {'name': SPEC['name'], 'algorithm': SPEC['algorithm'], 'target': SPEC['target'], 'unit': SPEC['unit'],
                 'cutoff': self.cutoff.isoformat(), 'source_hash': self.source_hash, 'audit': self.audit,
-                'capacity': capacity, 'limit': float(limit), 'allocated': units, 'overhead': overhead, 'resource_use': units + overhead,
+                'capacity': capacity, 'limit': float(limit), 'allocated': units, 'loaned_seats': loans,
+                'bus_seats': SPEC['bus_seats'],
+                'joint_risk': self._joint_risk_report(),
+                'overhead': overhead, 'resource_use': units + overhead,
                 'quarantined': len(self.exceptions), 'rows': result}
         return plan, signature(plan)
 

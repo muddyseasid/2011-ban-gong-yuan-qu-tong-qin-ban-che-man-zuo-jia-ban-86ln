@@ -39,8 +39,12 @@ def export_plan(plan):
 
     buffer = StringIO()
     stream = csv.writer(buffer, lineterminator='\r\n')
-    stream.writerow(('单号', '区域', '组合', '状态', '模型预估', '需求', '安排', '处理依据'))
+    stream.writerow(('单号', '区域', '组合', '状态', '模型预估', '需求', '安排', '借入座位', '借出座位', '处理依据'))
     for row in plan['rows']:
-        stream.writerow(tuple(value(row[key]) for key in
-                              ('ticket', 'zone', 'group', 'status', 'prediction', 'requested', 'units', 'reason')))
+        borrowed = '；'.join(f"{loan['seat']}<-{loan['lender']}" for loan in row.get('borrowed_seats', ()))
+        lent = '；'.join(f"{loan['seat']}->{loan['borrower']}" for loan in row.get('lent_seats', ()))
+        stream.writerow(tuple(value(cell) for cell in
+                              (row['ticket'], row['zone'], row['group'], row['status'],
+                               row['prediction'], row['requested'], row['units'],
+                               borrowed, lent, row['reason'])))
     return buffer.getvalue()
